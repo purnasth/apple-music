@@ -673,6 +673,14 @@ html[data-vt="prev"] {
   }
 }
 
+@keyframes lyric-rail-pulse {
+  0%, 100% { opacity: 0.65; }
+  50%       { opacity: 1; }
+}
+.lyric-rail-dot {
+  animation: lyric-rail-pulse 2s ease-in-out infinite;
+}
+
 .stage-lyrics-view[data-empty] {
   display: grid;
   place-content: center;
