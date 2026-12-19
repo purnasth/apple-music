@@ -15,6 +15,7 @@
     "words": "node --experimental-strip-types --no-warnings scripts/align-lyrics.mjs"
   },
   "dependencies": {
+    "@tanstack/react-virtual": "^3.15.4",
     "framer-motion": "^13.2.0",
     "goey-toast": "^0.5.0",
     "idb-keyval": "^6.3.0",
