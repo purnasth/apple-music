@@ -1,6 +1,7 @@
 "use client";
 
 import { CSSProperties, RefObject, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   TbArrowsShuffle,
   TbBrandYoutube,
@@ -12,6 +13,7 @@ import {
   TbMicrophone2,
   TbPlayerPlayFilled,
   TbArrowsMaximize,
+  TbArrowsMinimize,
   TbPlaylist,
   TbPlaylistAdd,
   TbSearch,
@@ -145,6 +147,8 @@ export default function YouTube() {
   const [queue, setQueue] = useState<Track[]>([]);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [lyricsExpanded, setLyricsExpanded] = useState(false);
+  const collapseOverlayRef = useRef<(() => void) | null>(null);
   const [time, setTime] = useState(0);
   const [dur, setDur] = useState(0);
   const [buffered, setBuffered] = useState(0);
@@ -885,6 +889,15 @@ export default function YouTube() {
               onAddTo={() => setAddTo(track)}
               lyricsOn={lyricsOn}
               toggleLyrics={() => setLyricsOn(!lyricsOn)}
+              playing={playing}
+              onToggle={toggle}
+              prev={prev}
+              next={next}
+              time={time}
+              dur={dur || track.duration || 0}
+              onSeek={seek}
+              onExpandedChange={setLyricsExpanded}
+              collapseRef={collapseOverlayRef}
             />
           )}
         </section>
@@ -1100,55 +1113,71 @@ export default function YouTube() {
         </section>
       </main>
 
-      {track && (
-        <PlayerBar
-          track={track}
-          playing={playing}
-          onToggle={toggle}
-          onOpen={() => switchTo("next")}
-          time={time}
-          dur={dur || track.duration || 0}
-          buffered={buffered}
-          onSeek={seek}
-          prev={prev}
-          next={next}
-          shuffle={shuffle}
-          toggleShuffle={toggleShuffle}
-          repeat={repeatOne ? "one" : "all"}
-          toggleRepeat={toggleRepeat}
-          volume={volume}
-          setVolume={setVolume}
-          muted={muted}
-          setMuted={setMuted}
-        >
-          <Btn
-            onClick={toggleUpNext}
-            active={view === "next"}
-            label="Up next (Q)"
+      {track && (() => {
+        const playerBarJsx = (extraClass?: string) => (
+          <PlayerBar
+            track={track}
+            className={extraClass}
+            playing={playing}
+            onToggle={toggle}
+            onOpen={() => switchTo("next")}
+            time={time}
+            dur={dur || track.duration || 0}
+            buffered={buffered}
+            onSeek={seek}
+            prev={prev}
+            next={next}
+            shuffle={shuffle}
+            toggleShuffle={toggleShuffle}
+            repeat={repeatOne ? "one" : "all"}
+            toggleRepeat={toggleRepeat}
+            volume={volume}
+            setVolume={setVolume}
+            muted={muted}
+            setMuted={setMuted}
           >
-            <TbPlaylist />
-          </Btn>
+            {lyricsExpanded ? (
+              <Btn
+                onClick={() => collapseOverlayRef.current?.()}
+                active
+                label="Collapse lyrics"
+              >
+                <TbArrowsMinimize />
+              </Btn>
+            ) : (
+              <Btn
+                onClick={toggleUpNext}
+                active={view === "next"}
+                label="Up next (Q)"
+              >
+                <TbPlaylist />
+              </Btn>
+            )}
 
-          <a
-            href={track.appleUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Open on YouTube"
-            title="Open on YouTube"
-            className="grid h-8 w-8 place-items-center rounded-full text-sm text-label-2 transition hover:bg-fill hover:text-label"
-          >
-            <TbExternalLink />
-          </a>
-          {mood && (
-            <MixDot
-              mood={mood}
-              playing={playing}
-              label={`${mood} mix: not ${mood.toLowerCase()}? Change this song's mood`}
-              onClick={() => setMoodFor({ track })}
-            />
-          )}
-        </PlayerBar>
-      )}
+            <a
+              href={track.appleUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open on YouTube"
+              title="Open on YouTube"
+              className="grid h-8 w-8 place-items-center rounded-full text-sm text-label-2 transition hover:bg-fill hover:text-label"
+            >
+              <TbExternalLink />
+            </a>
+            {mood && (
+              <MixDot
+                mood={mood}
+                playing={playing}
+                label={`${mood} mix: not ${mood.toLowerCase()}? Change this song's mood`}
+                onClick={() => setMoodFor({ track })}
+              />
+            )}
+          </PlayerBar>
+        );
+        return lyricsExpanded
+          ? createPortal(playerBarJsx("!z-[200]"), document.body)
+          : playerBarJsx();
+      })()}
 
       <div
         ref={scoutHost}
@@ -1383,16 +1412,36 @@ function NowPlaying({
   onAddTo,
   lyricsOn,
   toggleLyrics,
+  playing,
+  onToggle,
+  prev,
+  next,
+  time,
+  dur,
+  onSeek,
+  onExpandedChange,
+  collapseRef,
 }: {
   track: Track;
   clock: RefObject<HTMLAudioElement>;
   onAddTo: () => void;
   lyricsOn: boolean;
   toggleLyrics: () => void;
+  playing: boolean;
+  onToggle: () => void;
+  prev: () => void;
+  next: () => void;
+  time: number;
+  dur: number;
+  onSeek: (t: number) => void;
+  onExpandedChange?: (v: boolean) => void;
+  collapseRef?: React.MutableRefObject<(() => void) | null>;
 }) {
   const song = songOf(track);
+  const { hue } = useArtTone(track.artworkLarge ?? track.artwork);
   const [lyrics, setLyrics] = useState<boolean | null>(null);
   const [about, setAbout] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -1404,6 +1453,25 @@ function NowPlaying({
   }, []);
 
   const showLyrics = lyrics !== false && lyricsOn;
+
+  useEffect(() => {
+    if (!showLyrics) setExpanded(false);
+  }, [showLyrics]);
+
+  useEffect(() => {
+    if (collapseRef) collapseRef.current = () => setExpanded(false);
+  }, [collapseRef]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setExpanded(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [expanded]);
+
+  useEffect(() => {
+    onExpandedChange?.(expanded && showLyrics);
+  }, [expanded, showLyrics]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (showLyrics || about || !hasKey) return;
@@ -1461,12 +1529,17 @@ function NowPlaying({
         </div>
       </div>
 
-      {showLyrics ? (
-        // Sized to what's left of the screen, so the sticky column never outgrows it.
-        // LRCLIB times lines, not words: a line lights whole when it starts rather
-        // than filling at a guessed pace.
-        <div className="relative mt-2 h-[max(14rem,calc(100dvh-40rem))] [&_.lyric-line]:text-xl! [&_.lyric-plain]:text-base! [&_.lyric-text]:[--p:1]!">
+      {showLyrics && !expanded ? (
+        <div className="group relative mt-2 h-[max(14rem,calc(100dvh-40rem))] [&_.lyric-line]:text-xl! [&_.lyric-plain]:text-base! [&_.lyric-text]:[--p:1]!" style={{ '--lyric-hue': hue ?? 220 } as React.CSSProperties}>
           <LyricsPanel track={song} audio={clock} />
+          <button
+            onClick={() => setExpanded(true)}
+            aria-label="Expand lyrics"
+            title="Expand lyrics"
+            className="absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-full text-sm text-label-2 opacity-60 transition hover:bg-fill hover:opacity-100 hover:text-label active:scale-95"
+          >
+            <TbArrowsMaximize size={14} />
+          </button>
         </div>
       ) : (
         about && (
@@ -1474,6 +1547,36 @@ function NowPlaying({
             {about}
           </p>
         )
+      )}
+
+      {expanded && showLyrics && createPortal(
+        <div className="fixed inset-0 z-[150] flex flex-col overflow-hidden">
+          {/* Same animated art backdrop as the page */}
+          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+            <Backdrop art={track.artworkLarge ?? track.artwork} playing={playing} dim={0.35} />
+          </div>
+
+          {/* Header */}
+          <div className="relative flex flex-shrink-0 items-start px-12 pb-4 pt-8">
+            <div>
+              <p className="text-xxs font-semibold uppercase tracking-widest text-white/40">
+                {track.artist}
+              </p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight">
+                {track.title.split(" | ")[0]}
+              </h2>
+            </div>
+          </div>
+
+          {/* Lyrics — force .stage-lyrics to fill the flex-1 container */}
+          <div className="relative min-h-0 flex-1 [&_.stage-lyrics]:!absolute [&_.stage-lyrics]:!inset-0 [&_.lyric-line]:![font-size:clamp(1.6rem,1.4vw+0.8rem,2.6rem)] [&_.lyric-plain]:![font-size:clamp(1rem,0.8vw+0.5rem,1.5rem)] [&_.stage-lyrics-view]:!pl-12 [&_.stage-lyrics-view]:!pr-12 [&_.lyric-echo]:!px-12" style={{ '--lyric-hue': hue ?? 220 } as React.CSSProperties}>
+            <LyricsPanel track={song} audio={clock} />
+          </div>
+
+          {/* Spacer so the portaled PlayerBar (z-200) has room at the bottom */}
+          <div className="h-20 flex-shrink-0" />
+        </div>,
+        document.body
       )}
     </div>
   );

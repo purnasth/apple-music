@@ -1,6 +1,6 @@
 "use client";
 
-import {
+import React, {
   CSSProperties,
   Fragment,
   RefObject,
@@ -10,7 +10,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { TbArrowNarrowDown, TbArrowNarrowUp } from "react-icons/tb";
 import type { Track } from "@/lib/music";
 import {
   Line,
@@ -28,15 +27,18 @@ const HOLD_MS = 5000;
 export default function LyricsPanel({
   track,
   audio,
+  overlay,
 }: {
   track: Track;
   audio: RefObject<HTMLAudioElement | null>;
+  overlay?: React.ReactNode;
 }) {
   const [lyrics, setLyrics] = useState<Lyrics | null | undefined>();
   const [at, setAt] = useState(-1);
   const [held, setHeld] = useState(false);
   const [lost, setLost] = useState(false);
   const [edge, setEdge] = useState<"up" | "down">("down");
+  const [railPos, setRailPos] = useState(0.5);
   const view = useRef<HTMLDivElement>(null);
   const active = useRef<HTMLButtonElement>(null);
   const release = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -146,6 +148,10 @@ export default function LyricsPanel({
     const down = top > box.clientHeight * 0.82;
     setLost(up || down);
     if (up || down) setEdge(up ? "up" : "down");
+    const frac = box.scrollHeight > box.clientHeight
+      ? Math.min(0.96, Math.max(0.04, (el.offsetTop - box.clientHeight * 0.38) / (box.scrollHeight - box.clientHeight)))
+      : 0.5;
+    setRailPos(frac);
   }
 
   const away = held && lost;
@@ -154,6 +160,7 @@ export default function LyricsPanel({
 
   return (
     <div className="stage-lyrics">
+      {overlay}
       <div
         ref={view}
         className="stage-lyrics-view"
@@ -199,24 +206,60 @@ export default function LyricsPanel({
         )}
       </div>
 
-      {lines && (
-        <button
-          onClick={resume}
-          data-shown={away || undefined}
-          tabIndex={away ? 0 : -1}
-          aria-hidden={!away}
-          aria-label={`Back to the current line, ${edge === "up" ? "above" : "below"}`}
-          className={`pointer-events-none absolute left-0 flex items-center gap-1.5 rounded-full bg-elevated-2/95 py-1.5 pl-2.5 pr-3.5 text-xs font-medium text-white opacity-0 shadow-lg shadow-black/40 ring-1 ring-white/10 transition-[opacity,translate] duration-200 ease-glide hover:bg-elevated-2 active:scale-[0.97] data-[shown]:pointer-events-auto data-[shown]:translate-y-0 data-[shown]:opacity-100 ${
-            edge === "up" ? "top-2 -translate-y-2" : "bottom-2 translate-y-2"
-          }`}
+      {lines && away && at >= 0 && lines[at]?.text && (
+        <div
+          aria-hidden
+          className="lyric-echo pointer-events-none absolute inset-x-0 z-10"
+          style={edge === "up" ? { top: 0 } : { bottom: 0 }}
         >
-          {edge === "up" ? (
-            <TbArrowNarrowUp size={15} />
-          ) : (
-            <TbArrowNarrowDown size={15} />
-          )}
-          Current line
-        </button>
+          <p
+            style={{
+              fontSize: "clamp(1.3rem, 1vw + 1.05rem, 1.9rem)",
+              fontWeight: 600,
+              lineHeight: 1.26,
+              letterSpacing: "-0.02em",
+              color: "rgba(255,255,255,0.22)",
+              filter: "blur(1.5px)",
+              padding: "0.6rem 0",
+              maskImage:
+                edge === "up"
+                  ? "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.6) 55%, transparent 100%)"
+                  : "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.6) 55%, transparent 100%)",
+              WebkitMaskImage:
+                edge === "up"
+                  ? "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.6) 55%, transparent 100%)"
+                  : "linear-gradient(to top, transparent 0%, rgba(0,0,0,0.6) 55%, transparent 100%)",
+            }}
+          >
+            {lines[at].text}
+          </p>
+        </div>
+      )}
+
+      {lines && away && (
+        <>
+          <div aria-hidden className="pointer-events-none absolute bottom-0 right-0 top-0 w-5">
+            <span className="absolute bottom-2 right-[7px] top-2 w-[2px] rounded-full bg-white/10" />
+            <span
+              className="absolute right-[7px] top-2 w-[2px] rounded-full bg-white/25"
+              style={{ height: `calc(${railPos * 100}% - 0.5rem)` }}
+            />
+          </div>
+          <button
+            onClick={resume}
+            aria-label={`Back to the current line, ${edge === "up" ? "above" : "below"}`}
+            className="pointer-events-auto absolute right-0 w-5 cursor-pointer border-0 bg-transparent p-0"
+            style={{ top: `calc(${railPos * 100}% - 1.375rem)`, height: "2.75rem" }}
+          >
+            <span
+              className="lyric-rail-dot absolute right-[4px] top-1/2 h-[8px] w-[8px] -translate-y-1/2 rounded-full"
+              style={{
+                background: `hsl(var(--lyric-hue,220) 70% 68%)`,
+                boxShadow: `0 0 6px 1px hsl(var(--lyric-hue,220) 60% 60% / 0.7)`,
+              }}
+            />
+          </button>
+        </>
       )}
     </div>
   );

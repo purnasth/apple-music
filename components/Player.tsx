@@ -3,6 +3,7 @@
 import {
   CSSProperties,
   Fragment,
+  MutableRefObject,
   RefObject,
   useEffect,
   useLayoutEffect,
@@ -12,6 +13,7 @@ import {
 } from "react";
 import {
   TbArrowsMaximize,
+  TbArrowsMinimize,
   TbArrowsShuffle,
   TbCast,
   TbChevronDown,
@@ -57,7 +59,7 @@ import Horizon, { livelyDesk } from "./Horizon";
 import LyricsPanel from "./Lyrics";
 import { useMiniPlayer } from "./MiniPlayer";
 import { Backdrop, Btn, useArtTone } from "./PlayerKit";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import Image from "next/image";
 
 // The queue waits on this: a scroll under the view-transition snapshot is never seen.
@@ -177,6 +179,8 @@ export default function Player({
   const [full, setFull] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
   const [showLyrics, setShowLyrics] = useState(false);
+  const [lyricsExpanded, setLyricsExpanded] = useState(false);
+  const collapseRef = useRef<(() => void) | null>(null);
   const [noLyrics, setNoLyrics] = useState<string | null>(null);
   const [lyricsChecked, setLyricsChecked] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -808,6 +812,7 @@ export default function Player({
       switch (e.code) {
         case "Escape":
           if (el?.ownerDocument === mini.window?.document) return mini.close();
+          if (lyricsExpanded) return collapseRef.current?.();
           if (full && lyricsOn) return setShowLyrics(false);
           return setFull(false);
         case "KeyY":
@@ -963,6 +968,8 @@ export default function Player({
           onClose={() => setFull(false)}
           onMini={mini.supported ? mini.toggle : undefined}
           extra={extra?.("full")}
+          onLyricsExpandedChange={setLyricsExpanded}
+          collapseRef={collapseRef}
           mini={mini.isOpen}
           cast={
             castable
@@ -977,49 +984,69 @@ export default function Player({
         />
       )}
 
-      <PlayerBar
-        hidden={full}
-        track={track}
-        error={error}
-        playing={playing}
-        onToggle={() => setPlaying(!playing)}
-        onOpen={() => openFull(true)}
-        time={time}
-        dur={seekMax}
-        buffered={buffered}
-        onSeek={seek}
-        prev={prev}
-        next={next}
-        shuffle={shuffle}
-        toggleShuffle={toggleShuffle}
-        repeat={repeat}
-        toggleRepeat={toggleRepeat}
-        volume={volume}
-        setVolume={setVolume}
-        muted={muted}
-        setMuted={setMuted}
-      >
-        {castable && (
-          <Btn
-            onClick={castTo}
-            active={castState === "connected"}
-            busy={castState === "connecting" && "Connecting…"}
-            label={CAST_LABEL()}
+      {(() => {
+        const barJsx = (extraClass?: string) => (
+          <PlayerBar
+            hidden={!lyricsExpanded && full}
+            track={track}
+            className={extraClass}
+            error={error}
+            playing={playing}
+            onToggle={() => setPlaying(!playing)}
+            onOpen={() => openFull(true)}
+            time={time}
+            dur={seekMax}
+            buffered={buffered}
+            onSeek={seek}
+            prev={prev}
+            next={next}
+            shuffle={shuffle}
+            toggleShuffle={toggleShuffle}
+            repeat={repeat}
+            toggleRepeat={toggleRepeat}
+            volume={volume}
+            setVolume={setVolume}
+            muted={muted}
+            setMuted={setMuted}
           >
-            <TbCast />
-          </Btn>
-        )}
-        {mini.supported && (
-          <Btn
-            onClick={mini.toggle}
-            active={mini.isOpen}
-            label="Mini player (I)"
-          >
-            <TbPictureInPicture />
-          </Btn>
-        )}
-        {extra?.("bar")}
-      </PlayerBar>
+            {lyricsExpanded ? (
+              <Btn
+                onClick={() => collapseRef.current?.()}
+                active
+                label="Collapse lyrics"
+              >
+                <TbArrowsMinimize />
+              </Btn>
+            ) : (
+              <>
+                {castable && (
+                  <Btn
+                    onClick={castTo}
+                    active={castState === "connected"}
+                    busy={castState === "connecting" && "Connecting…"}
+                    label={CAST_LABEL()}
+                  >
+                    <TbCast />
+                  </Btn>
+                )}
+                {mini.supported && (
+                  <Btn
+                    onClick={mini.toggle}
+                    active={mini.isOpen}
+                    label="Mini player (I)"
+                  >
+                    <TbPictureInPicture />
+                  </Btn>
+                )}
+                {extra?.("bar")}
+              </>
+            )}
+          </PlayerBar>
+        );
+        return lyricsExpanded
+          ? createPortal(barJsx("!z-[200]"), document.body)
+          : barJsx();
+      })()}
     </>
   );
 }
@@ -1047,6 +1074,7 @@ export function PlayerBar({
   muted,
   setMuted,
   children,
+  className,
 }: {
   hidden?: boolean;
   track: Track;
@@ -1069,13 +1097,14 @@ export function PlayerBar({
   muted: boolean;
   setMuted: (m: boolean) => void;
   children?: React.ReactNode;
+  className?: string;
 }) {
   const artLum = useArtTone(track.artwork).lum;
   return (
     <div
       className={`fixed inset-x-0 bottom-14 z-40 px-4 pb-3 sm:bottom-0 sm:pb-4 ${
         hidden ? "hidden" : ""
-      }`}
+      } ${className ?? ""}`}
     >
       {/* A floating capsule rather than an edge-to-edge slab: the functional
           layer sits above the content, it is not welded to the screen.
@@ -1705,6 +1734,8 @@ function FullView({
   fader,
   cast,
   extra,
+  onLyricsExpandedChange,
+  collapseRef,
 }: {
   extra?: React.ReactNode;
   track: Track;
@@ -1747,10 +1778,25 @@ function FullView({
   mini: boolean;
   fader?: Fader;
   cast?: { on: boolean; open: () => void };
+  onLyricsExpandedChange?: (v: boolean) => void;
+  collapseRef?: MutableRefObject<(() => void) | null>;
 }) {
   const art = track.artworkLarge ?? track.artwork;
   const { lum, hue } = useArtTone(art);
   const [remaining, setRemaining] = useState(false);
+  const [lyricsOverlay, setLyricsOverlay] = useState(false);
+
+  useEffect(() => {
+    if (!showLyrics) setLyricsOverlay(false);
+  }, [showLyrics]);
+
+  useEffect(() => {
+    onLyricsExpandedChange?.(showLyrics && lyricsOverlay);
+  }, [showLyrics, lyricsOverlay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (collapseRef) collapseRef.current = () => setLyricsOverlay(false);
+  }, [collapseRef]);
   const swipe = useRef<{
     x: number;
     y: number;
@@ -2038,8 +2084,48 @@ function FullView({
               </div>
             </div>
 
-            {showLyrics && (
-              <LyricsPanel key={track.id} track={track} audio={audio} />
+            {showLyrics && !lyricsOverlay && (
+              <LyricsPanel
+                key={track.id}
+                track={track}
+                audio={audio}
+                overlay={
+                  <button
+                    onClick={() => setLyricsOverlay(true)}
+                    aria-label="Expand lyrics"
+                    title="Expand lyrics"
+                    className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-white/15 text-white/60 backdrop-blur-xl transition hover:bg-white/25 hover:text-white active:scale-95"
+                  >
+                    <TbArrowsMaximize size={18} />
+                  </button>
+                }
+              />
+            )}
+
+            {showLyrics && lyricsOverlay && createPortal(
+              <div className="fixed inset-0 z-[150] flex flex-col overflow-hidden">
+                <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+                  <Backdrop art={art} playing={playing} dim={0.35} />
+                </div>
+                <div className="relative flex flex-shrink-0 items-start px-12 pb-4 pt-8">
+                  <div>
+                    <p className="text-xxs font-semibold uppercase tracking-widest text-white/40">
+                      {track.artist}
+                    </p>
+                    <h2 className="mt-1 text-2xl font-bold tracking-tight">
+                      {track.title}
+                    </h2>
+                  </div>
+                </div>
+                <div
+                  className="relative min-h-0 flex-1 [&_.stage-lyrics]:!absolute [&_.stage-lyrics]:!inset-0 [&_.lyric-line]:![font-size:clamp(1.6rem,1.4vw+0.8rem,2.6rem)] [&_.lyric-plain]:![font-size:clamp(1rem,0.8vw+0.5rem,1.5rem)] [&_.stage-lyrics-view]:!pl-12 [&_.stage-lyrics-view]:!pr-12 [&_.lyric-echo]:!px-12"
+                  style={{ '--lyric-hue': hue ?? 220 } as CSSProperties}
+                >
+                  <LyricsPanel key={`overlay-${track.id}`} track={track} audio={audio} />
+                </div>
+                <div className="h-20 flex-shrink-0" />
+              </div>,
+              document.body
             )}
 
             <div className="stage-ctl">
