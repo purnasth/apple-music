@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClearButton, RecentStrip, Row, SkeletonRows } from "@/components/Row";
@@ -844,6 +845,18 @@ export default function Home() {
   const showEmpty =
     !shown.length && !searching && (tab !== "playlists" || !!detail);
 
+  const listRef = useRef<HTMLUListElement>(null);
+  const listOffsetRef = useRef(0);
+  useLayoutEffect(() => {
+    listOffsetRef.current = listRef.current?.offsetTop ?? 0;
+  });
+  const virtualizer = useWindowVirtualizer({
+    count: shown.length,
+    estimateSize: () => 56,
+    overscan: 6,
+    scrollMargin: listOffsetRef.current,
+  });
+
   return (
     <div className="flex min-h-dvh flex-col bg-canvas pb-40 text-label sm:pb-28">
       <Masthead current={tab} onTab={setTab} libraryCount={library.length}>
@@ -1138,61 +1151,72 @@ export default function Home() {
           </div>
         )}
 
-        <ul>
-          {shown.map((track, i) => (
-            <Row
-              key={track.id}
-              track={track}
-              active={queue[qIndex]?.id === track.id}
-              playing={playing && queue[qIndex]?.id === track.id}
-              onPlay={() => {
-                if (queue[qIndex]?.id === track.id) return setPlaying(!playing);
-                // A song found by typing plays on through the library, not just the matches.
-                const all =
-                  tab === "search" && i < fromLibrary
-                    ? [...library].sort(SORTS[sort])
-                    : tab === "library" && needle
-                      ? byArtist
-                      : null;
-                if (all) play(all, all.findIndex((t) => t.id === track.id));
-                else play(shown, i);
-              }}
-              note={
-                tab === "search" && snippets.has(track.id) ? (
-                  <i>“{snippets.get(track.id)}”</i>
-                ) : undefined
-              }
-              plays={detail?.smart ? counts.get(track.id) : undefined}
-              mark
-              onAddTo={() => setAddTo(track)}
-              onRemove={
-                // Bundled tracks ship with the site; removeTrack can't evict one, it would just reappear.
-                tab === "library" && !track.id.startsWith("file:")
-                  ? async () => {
-                      await removeTrack(track.id);
-                      setLibrary(await getLibrary());
-                      // No Undo here: removeTrack drops the audio blob itself.
-                      toast.success("Removed from your library", {
-                        description: `${track.title} — ${track.artist}`,
-                      });
-                    }
-                  : // A shared playlist is someone else's; it is saved before it is edited.
-                    tab === "playlists" && active && playlists[active]
-                    ? () => {
-                        const before = playlists[active];
-                        updatePlaylists({
-                          ...playlists,
-                          [active]: before.filter((t) => t.id !== track.id),
-                        });
-                        toast.success(`Removed from “${active}”`, {
+        <ul
+          ref={listRef}
+          style={{ height: `${virtualizer.getTotalSize()}px`, position: "relative" }}
+        >
+          {virtualizer.getVirtualItems().map((vItem) => {
+            const i = vItem.index;
+            const track = shown[i];
+            return (
+              <Row
+                key={track.id}
+                track={track}
+                style={{
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  transform: `translateY(${vItem.start - virtualizer.options.scrollMargin}px)`,
+                }}
+                last={i === shown.length - 1}
+                active={queue[qIndex]?.id === track.id}
+                playing={playing && queue[qIndex]?.id === track.id}
+                onPlay={() => {
+                  if (queue[qIndex]?.id === track.id) return setPlaying(!playing);
+                  const all =
+                    tab === "search" && i < fromLibrary
+                      ? [...library].sort(SORTS[sort])
+                      : tab === "library" && needle
+                        ? byArtist
+                        : null;
+                  if (all) play(all, all.findIndex((t) => t.id === track.id));
+                  else play(shown, i);
+                }}
+                note={
+                  tab === "search" && snippets.has(track.id) ? (
+                    <i>"{snippets.get(track.id)}"</i>
+                  ) : undefined
+                }
+                plays={detail?.smart ? counts.get(track.id) : undefined}
+                mark
+                onAddTo={() => setAddTo(track)}
+                onRemove={
+                  tab === "library" && !track.id.startsWith("file:")
+                    ? async () => {
+                        await removeTrack(track.id);
+                        setLibrary(await getLibrary());
+                        toast.success("Removed from your library", {
                           description: `${track.title} — ${track.artist}`,
-                          action: undoable(active, before),
                         });
                       }
-                    : undefined
-              }
-            />
-          ))}
+                    : tab === "playlists" && active && playlists[active]
+                      ? () => {
+                          const before = playlists[active];
+                          updatePlaylists({
+                            ...playlists,
+                            [active]: before.filter((t) => t.id !== track.id),
+                          });
+                          toast.success(`Removed from "${active}"`, {
+                            description: `${track.title} — ${track.artist}`,
+                            action: undoable(active, before),
+                          });
+                        }
+                      : undefined
+                }
+              />
+            );
+          })}
         </ul>
 
         {/* The colophon lives on Search alone. On Library and Playlists it read

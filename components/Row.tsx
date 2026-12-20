@@ -83,6 +83,8 @@ export function Row({
   plays,
   mark,
   heard,
+  last,
+  style,
 }: {
   track: Track;
   active: boolean;
@@ -97,11 +99,12 @@ export function Row({
   mark?: boolean;
   /** How much of it was heard before stopping partway, 0–1: a bar along the artwork's bottom edge. */
   heard?: number;
+  last?: boolean;
+  style?: React.CSSProperties;
 }) {
   return (
-    <li className="group relative flex items-center gap-3 rounded-control px-1 py-1 transition hover:bg-fill">
-      {/* The separator is inset past the artwork, the way a system list draws it. */}
-      <span className="pointer-events-none absolute bottom-0 left-16 right-2 h-px bg-separator group-last:hidden" />
+    <li style={style} className="group relative flex items-center gap-3 rounded-control px-1 py-1 transition hover:bg-fill">
+      <span className={`pointer-events-none absolute bottom-0 left-16 right-2 h-px bg-separator${last ? " hidden" : ""}`} />
 
       <button
         onClick={onPlay}
@@ -113,6 +116,8 @@ export function Row({
             src={track.artwork}
             alt=""
             loading="lazy"
+            width={44}
+            height={44}
             className="h-11 w-11 rounded-[7px] object-cover shadow-sm shadow-black/40"
           />
         ) : (
@@ -272,6 +277,8 @@ export function RecentStrip({
                   src={t.artwork}
                   alt=""
                   loading="lazy"
+                  width={96}
+                  height={96}
                   className="h-24 w-24 rounded-[10px] object-cover shadow-sm shadow-black/40"
                 />
               ) : (
