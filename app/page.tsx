@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ClearButton, RecentStrip, Row, SkeletonRows } from "@/components/Row";
@@ -19,13 +20,12 @@ import {
   TbX,
 } from "react-icons/tb";
 import { toast } from "@/lib/toast";
-import Player from "@/components/Player";
-import { MixDot, MoodCard, MoodSheet } from "@/components/Moods";
-import {
-  AddToSheet,
-  PlaylistsView,
-  type Detail,
-} from "@/components/Playlists";
+import { MixDot, MoodCard } from "@/components/Moods";
+const Player = dynamic(() => import("@/components/Player"));
+const AddToSheet = dynamic(() => import("@/components/Playlists").then((m) => ({ default: m.AddToSheet })));
+const PlaylistsView = dynamic(() => import("@/components/Playlists").then((m) => ({ default: m.PlaylistsView })));
+const MoodSheet = dynamic(() => import("@/components/Moods").then((m) => ({ default: m.MoodSheet })));
+import type { Detail } from "@/components/Playlists";
 import { SHORTCUT_GROUPS } from "@/lib/shortcuts";
 import {
   Track,
@@ -1170,6 +1170,7 @@ export default function Home() {
                   transform: `translateY(${vItem.start - virtualizer.options.scrollMargin}px)`,
                 }}
                 last={i === shown.length - 1}
+                priority={i === 0}
                 active={queue[qIndex]?.id === track.id}
                 playing={playing && queue[qIndex]?.id === track.id}
                 onPlay={() => {

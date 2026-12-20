@@ -85,6 +85,7 @@ export function Row({
   heard,
   last,
   style,
+  priority,
 }: {
   track: Track;
   active: boolean;
@@ -101,6 +102,7 @@ export function Row({
   heard?: number;
   last?: boolean;
   style?: React.CSSProperties;
+  priority?: boolean;
 }) {
   return (
     <li style={style} className="group relative flex items-center gap-3 rounded-control px-1 py-1 transition hover:bg-fill">
@@ -115,7 +117,8 @@ export function Row({
           <img
             src={track.artwork}
             alt=""
-            loading="lazy"
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             width={44}
             height={44}
             className="h-11 w-11 rounded-[7px] object-cover shadow-sm shadow-black/40"
