@@ -217,6 +217,29 @@ export default function Home() {
     window.scrollTo({ top: 0 });
   }, [tab]);
 
+  // Preload deferred chunks so they're ready before first tap — without this,
+  // Player's JS must download after the gesture fires, blowing iOS Safari's
+  // user-activation window and causing "playback error" on first play.
+  useEffect(() => {
+    void import("@/components/Player");
+    void import("@/components/Playlists");
+    void import("@/components/Moods");
+  }, []);
+
+  // iOS Safari requires audio.play() to be called within a user-activation
+  // window (~3s after a gesture). Unlocking a silent element on first touch
+  // ensures the activation is registered before the Player chunk finishes
+  // loading, so the real play() call is never refused.
+  useEffect(() => {
+    const unlock = () => {
+      const a = new Audio();
+      a.play().catch(() => {});
+      a.pause();
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    return () => window.removeEventListener("pointerdown", unlock);
+  }, []);
+
   // Half this app works without a connection and half does not, which is worth
   // saying before a search comes back empty and looks broken. One id, so a flaky
   // connection replaces the message rather than stacking it.
