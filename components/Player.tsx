@@ -219,6 +219,9 @@ export default function Player({
     else blobs.current.delete(a);
     a.src = src;
     a.dataset.id = id;
+    // iOS Safari doesn't start loading when .src is assigned unless .load() is
+    // called explicitly. Desktop browsers are lenient; iOS is not.
+    a.load();
   };
 
   const endFade = () => {

@@ -226,18 +226,25 @@ export default function Home() {
     void import("@/components/Moods");
   }, []);
 
-  // iOS Safari requires audio.play() to be called within a user-activation
-  // window (~3s after a gesture). Unlocking a silent element on first touch
-  // ensures the activation is registered before the Player chunk finishes
-  // loading, so the real play() call is never refused.
+  // iOS Safari requires audio.play() within a trusted user gesture. touchend
+  // (finger lifted = committed tap) is the safest event; click is the fallback
+  // for non-touch devices. pointerdown fires too early — before iOS decides if
+  // it's a tap or scroll — and may not count as a valid activation.
   useEffect(() => {
+    let done = false;
     const unlock = () => {
+      if (done) return;
+      done = true;
       const a = new Audio();
       a.play().catch(() => {});
       a.pause();
     };
-    window.addEventListener("pointerdown", unlock, { once: true });
-    return () => window.removeEventListener("pointerdown", unlock);
+    window.addEventListener("touchend", unlock, { passive: true });
+    window.addEventListener("click", unlock);
+    return () => {
+      window.removeEventListener("touchend", unlock);
+      window.removeEventListener("click", unlock);
+    };
   }, []);
 
   // Half this app works without a connection and half does not, which is worth
