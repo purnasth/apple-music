@@ -86,17 +86,22 @@ function partial(body, start, end, size, type) {
 
 /** Cuts a stream off after n bytes — for probes like "bytes=0-1". */
 function truncate(stream, n) {
+  // ReadableStream pump instead of TransformStream: TransformStream.terminate()
+  // is iOS 16+; on iOS 15 the stream would never close, stalling the probe.
   let left = n;
-  return stream.pipeThrough(
-    new TransformStream({
-      transform(chunk, ctrl) {
-        const take = chunk.subarray(0, left);
+  const reader = stream.getReader();
+  return new ReadableStream({
+    pull(ctrl) {
+      return reader.read().then(({ done, value }) => {
+        if (done || left <= 0) { ctrl.close(); reader.cancel().catch(() => {}); return; }
+        const take = value.subarray(0, left);
         left -= take.byteLength;
         ctrl.enqueue(take);
-        if (left <= 0) ctrl.terminate();
-      },
-    })
-  );
+        if (left <= 0) { ctrl.close(); reader.cancel().catch(() => {}); }
+      }).catch(() => ctrl.close());
+    },
+    cancel() { reader.cancel().catch(() => {}); },
+  });
 }
 
 async function serve(event) {

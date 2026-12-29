@@ -11,7 +11,7 @@
     "lint": "eslint",
     "test": "node --experimental-strip-types --test lib/*.test.ts",
     "songs": "node --experimental-strip-types --no-warnings scripts/build-songs.mjs",
-    "deploy": "pnpm songs && pnpm words --if-available && NEXT_PUBLIC_ENV=production next build && pnpm dlx wrangler deploy",
+    "deploy": "pnpm songs && pnpm words --if-available && NEXT_PUBLIC_ENV=production next build && pnpm dlx wrangler@3 deploy",
     "words": "node --experimental-strip-types --no-warnings scripts/align-lyrics.mjs"
   },
   "dependencies": {
