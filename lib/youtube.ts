@@ -140,10 +140,10 @@ export async function searchYouTube(q: string): Promise<Track[]> {
   return videos(data.items.map((i) => i.id.videoId));
 }
 
-/* The queue survives a reload, and the main page hands songs over through it. */
+/* The queue survives a reload, and a shared song arrives through it. */
 const KEY_SESSION = "yt-session";
 
-export type YtSession = { queue: Track[]; index: number; play?: boolean };
+export type YtSession = { queue: Track[]; index: number };
 
 export function getYtSession(): YtSession | null {
   try {

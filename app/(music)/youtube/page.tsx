@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import YouTube from "@/components/YouTube";
 
 export const metadata: Metadata = {
   title: "YouTube",
@@ -7,6 +6,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/youtube" },
 };
 
+/** Drawn by MusicShell in the layout. */
 export default function Page() {
-  return <YouTube />;
+  return null;
 }

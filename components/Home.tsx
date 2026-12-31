@@ -43,7 +43,6 @@ import {
   recordPlay,
   mostPlayed,
   monthStats,
-  Plays,
   getSession,
   current,
   pushRecent,
@@ -55,7 +54,8 @@ import {
   type Mood,
 } from "@/lib/music";
 import { findLyrics, lyricDoc, LyricDoc } from "@/lib/find";
-import { isYouTube, saveYtSession } from "@/lib/youtube";
+import { isYouTube, saveYtSession, type YtSession } from "@/lib/youtube";
+import type { ViewProps } from "@/components/MusicShell";
 
 /**
  * Importing writes into *this browser's* IndexedDB, which is worth doing on the
@@ -81,7 +81,18 @@ const SORTS: Record<SortKey, (a: Track, b: Track) => number> = {
   shortest: (a, b) => (a.duration ?? 0) - (b.duration ?? 0),
 };
 
-export default function Home() {
+export default function Home({
+  here,
+  active: playerActive,
+  onPlaying,
+  playOnYouTube,
+  playlists,
+  setPlaylists,
+  recent,
+  setRecent,
+  plays,
+  setPlays,
+}: ViewProps & { playOnYouTube: (s: YtSession) => void }) {
   const [tab, setTab] = useState<Tab>("library");
 
   const [query, setQuery] = useState("");
@@ -107,7 +118,6 @@ export default function Home() {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<SortKey>("artist");
 
-  const [playlists, setPlaylists] = useState<Playlists>({});
   const [active, setActive] = useState<string | null>(null);
   // A playlist that arrived in a link — held aside until it is explicitly saved.
   const [shared, setShared] = useState<Detail | null>(null);
@@ -122,13 +132,17 @@ export default function Home() {
   const [queue, setQueue] = useState<Track[]>([]);
   const [qIndex, setQIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [recent, setRecent] = useState<Track[]>([]);
-  const [plays, setPlays] = useState<Plays>({});
 
   const [showKeys, setShowKeys] = useState(false);
   const [dragging, setDragging] = useState(false);
   const searchBox = useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  useEffect(() => onPlaying("library", playing), [playing, onPlaying]);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- YouTube's player took over.
+    if (!playerActive) setPlaying(false);
+  }, [playerActive]);
 
   useEffect(() => {
     getLibrary().then(async (lib) => {
@@ -211,7 +225,7 @@ export default function Home() {
         }),
       { once: true },
     );
-  }, [router]);
+  }, [router, setPlaylists, setPlays, setRecent]);
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -267,6 +281,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!here) return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       const typing =
@@ -287,7 +302,7 @@ export default function Home() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [here]);
 
   // Every song's lyrics, read the first time a search could use them. The
   // service worker keeps /songs-lyrics/, so after that it costs nothing, offline too.
@@ -348,7 +363,7 @@ export default function Home() {
     const at = list.indexOf(tracks[i]);
     if (yt) {
       setPlaying(false);
-      saveYtSession({ queue: list, index: at, play: true });
+      playOnYouTube({ queue: list, index: at });
       return router.push("/youtube");
     }
     setQueue(list);
@@ -424,10 +439,11 @@ export default function Home() {
      you cannot show anyone. Query string rather than the fragment, which the
      shared-playlist links already own. */
 
-  // Read once, before anything can write. Prerendered HTML has no params in it,
+  // Read on each arrival, before anything can write. Prerendered HTML has no params in it,
   // so this has to be an effect rather than a useState initialiser — reading
   // location during the first render would not match what the server built.
   useEffect(() => {
+    if (!here) return;
     const p = new URLSearchParams(location.search);
     const cap = (k: string) => p.get(k)?.slice(0, 80) || "";
     const [a, f, q] = [cap("artist"), cap("folder"), cap("q")];
@@ -444,12 +460,13 @@ export default function Home() {
     setFilter(q);
     setTab("library");
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
+  }, [here]);
 
   // Skips its first run so the params just read are not immediately erased by
   // the defaults they replaced.
   const urlWritten = useRef(false);
   useEffect(() => {
+    if (!here) return;
     if (!urlWritten.current) return void (urlWritten.current = true);
     const p = new URLSearchParams();
     if (folder) p.set("folder", folder);
@@ -467,7 +484,7 @@ export default function Home() {
         `${location.pathname}${qs ? `?${qs}` : ""}${location.hash}`,
       );
     } catch {}
-  }, [folder, artist, filter]);
+  }, [here, folder, artist, filter]);
 
   // A folder change can strand an artist that folder has no tracks for — but
   // only then. Clearing unconditionally also wiped an artist restored from a link.
@@ -671,6 +688,7 @@ export default function Home() {
       setArtist(kind === "artist" ? name : "");
       setFilter(kind === "album" ? name : "");
     }
+    if (!here) router.push("/");
     window.scrollTo({ top: 0 });
   };
 
@@ -744,7 +762,7 @@ export default function Home() {
   // an overlay, and the drop lands in the library. Enter/leave nest through
   // child elements, so a depth counter decides when the drag truly left.
   useEffect(() => {
-    if (!CAN_IMPORT) return;
+    if (!CAN_IMPORT || !here) return;
     let depth = 0;
     const hasFiles = (e: DragEvent) =>
       !!e.dataTransfer?.types.includes("Files");
@@ -775,7 +793,7 @@ export default function Home() {
       window.removeEventListener("dragover", over);
       window.removeEventListener("drop", drop);
     };
-  }, [onFiles]);
+  }, [onFiles, here]);
 
   const folders = [
     ...new Set(
@@ -878,7 +896,7 @@ export default function Home() {
   const listRef = useRef<HTMLUListElement>(null);
   const listOffsetRef = useRef(0);
   useLayoutEffect(() => {
-    listOffsetRef.current = listRef.current?.offsetTop ?? 0;
+    if (listRef.current) listOffsetRef.current = listRef.current.offsetTop;
   });
   const virtualizer = useWindowVirtualizer({
     count: shown.length,
@@ -888,7 +906,9 @@ export default function Home() {
   });
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas pb-40 text-label sm:pb-28">
+    <>
+      {here && (
+      <div className="flex min-h-dvh flex-col bg-canvas pb-40 text-label sm:pb-28">
       <Masthead current={tab} onTab={setTab} libraryCount={library.length}>
         <TbSearch
           className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-label-3"
@@ -1278,8 +1298,10 @@ export default function Home() {
       >
         <TbKeyboard size={17} />
       </button>
+      </div>
+      )}
 
-      {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
+      {here && showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
 
       {addTo && (
         <AddToSheet
@@ -1326,6 +1348,7 @@ export default function Home() {
         setIndex={jumpTo}
         playing={playing}
         setPlaying={setPlaying}
+        active={playerActive}
         onAddTo={setAddTo}
         onGoTo={goTo}
         onPlayed={(t) => setPlays(recordPlay(t))}
@@ -1343,8 +1366,8 @@ export default function Home() {
         }
       />
 
-      <TabBar current={tab} onTab={setTab} />
-    </div>
+      {here && <TabBar current={tab} onTab={setTab} />}
+    </>
   );
 }
 

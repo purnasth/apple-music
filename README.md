@@ -91,7 +91,8 @@ Console as the `purnashrestha.com.np` domain property.
 ## Layout
 
 ```
-app/page.tsx                search, library and playlist UI
+components/MusicShell.tsx   keeps the library and YouTube views mounted, so music plays across pages
+components/Home.tsx         search, library and playlist UI
 app/layout.tsx              metadata, structured data
 app/robots.ts, sitemap.ts   /robots.txt and /sitemap.xml
 components/Player.tsx       player bar, playback, crossfade, Cast/AirPlay, MediaSession

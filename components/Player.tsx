@@ -58,7 +58,7 @@ import { backdropDim, markTone } from "@/lib/tone";
 import Horizon, { livelyDesk } from "./Horizon";
 import LyricsPanel from "./Lyrics";
 import { useMiniPlayer } from "./MiniPlayer";
-import { Backdrop, Btn, useArtTone } from "./PlayerKit";
+import { Backdrop, Btn, useArtTone, usePlayingTitle } from "./PlayerKit";
 import { createPortal, flushSync } from "react-dom";
 import Image from "next/image";
 
@@ -116,6 +116,8 @@ type Props = {
   setIndex: (i: number) => void;
   playing: boolean;
   setPlaying: (p: boolean) => void;
+  /** False while YouTube's player has the bar and the keys. */
+  active: boolean;
   onAddTo: (t: Track) => void;
   onGoTo: (kind: "artist" | "album", name: string) => void;
   /** A song has been listened to long enough to count as a play. */
@@ -130,6 +132,7 @@ export default function Player({
   setIndex,
   playing,
   setPlaying,
+  active,
   onAddTo,
   onGoTo,
   onPlayed,
@@ -329,12 +332,7 @@ export default function Player({
     t.ready.catch(() => {});
     trackFade = t.finished.finally(() => delete root.dataset.vt);
   };
-  useEffect(() => {
-    if (!playing || !track) return;
-    const was = document.title;
-    document.title = `▶ ${track.title} – ${track.artist}`;
-    return () => void (document.title = was);
-  }, [playing, track]);
+  usePlayingTitle(playing ? track : undefined);
 
   const toggleLyrics = () => {
     if (!lyricsless) transition(() => setShowLyrics(!showLyrics));
@@ -788,6 +786,7 @@ export default function Player({
       const el = e.target as HTMLElement | null;
       // Never steal a keystroke aimed at a field, or one the browser owns.
       if (el?.isContentEditable) return;
+      if (!active && el?.ownerDocument !== mini.window?.document) return;
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName ?? "")) return;
       // A modal sheet over the player owns its own keys (Escape closes it, not the view).
       if (el?.closest("dialog[open]")) return;
@@ -899,6 +898,7 @@ export default function Player({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    active,
     mini.window,
     mini.isOpen,
     full,
@@ -923,6 +923,7 @@ export default function Player({
   }, [full]);
 
   if (!track) return null;
+  if (!active) return mini.portal;
 
   return (
     <>

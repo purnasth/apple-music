@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import type { Track } from "@/lib/music";
 import { Tone, toneOf } from "@/lib/tone";
 
 /** `unavailable` uses aria-disabled so the reason in the tooltip stays reachable. */
@@ -240,4 +242,19 @@ export function useArtTone(src?: string) {
     };
   }, [src]);
   return tone;
+}
+
+/** Puts the song playing in the tab's title, on whichever page is open. */
+export function usePlayingTitle(track?: Track) {
+  const page = usePathname();
+  useEffect(() => {
+    if (!track) return;
+    const was = document.title;
+    const title = `▶ ${track.title} – ${track.artist}`;
+    document.title = title;
+    return () => {
+      // Navigation sets the new page's own title, which must stand.
+      if (document.title === title) document.title = was;
+    };
+  }, [track, page]);
 }
