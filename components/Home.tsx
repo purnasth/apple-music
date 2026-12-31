@@ -909,7 +909,7 @@ export default function Home({
     <>
       {here && (
       <div className="flex min-h-dvh flex-col bg-canvas pb-40 text-label sm:pb-28">
-      <Masthead current={tab} onTab={setTab} libraryCount={library.length}>
+      <Masthead current={tab} onTab={setTab}>
         <TbSearch
           className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-label-3"
           size={14}
