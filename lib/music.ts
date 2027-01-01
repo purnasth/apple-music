@@ -638,3 +638,36 @@ export const fmtTime = (s?: number) => {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 };
+
+/* ---------- The 404 page: what a wrong address might have meant ---------- */
+
+const pairs = (s: string) => {
+  const t = s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return new Set(Array.from({ length: Math.max(t.length - 1, 0) }, (_, i) => t.slice(i, i + 2)));
+};
+
+/** How alike two strings are, by shared letter pairs, 0–1. */
+const alike = (a: Set<string>, s: string) => {
+  const b = pairs(s);
+  return (2 * [...a].filter((p) => b.has(p)).length) / (a.size + b.size || 1);
+};
+
+/** Up to two songs whose title or artist is near a wrong address; with none close, one guess that stays put per address. */
+export const nearest = (path: string, library: Track[]): { track: Track; note: string }[] => {
+  const songs = library.filter((t) => t.artwork);
+  if (!songs.length) return [];
+  const a = pairs(path);
+  const close = songs
+    .map((track) => ({
+      track,
+      score: Math.max(
+        ...[track.title, `${track.title} ${track.artist}`, ...artistsOf(track.artist)].map((s) => alike(a, s)),
+      ),
+    }))
+    .filter((m) => m.score >= 0.4)
+    .sort((x, y) => y.score - x.score || alike(a, y.track.title) - alike(a, x.track.title));
+  if (close.length)
+    return close.slice(0, 2).map((m) => ({ track: m.track, note: `${Math.round(m.score * 100)}% match` }));
+  const sum = [...path].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+  return [{ track: songs[sum % songs.length], note: 'Wild guess' }];
+};

@@ -158,6 +158,12 @@ export default function Home({
       if (s) {
         setQueue(current(s.queue, lib));
         setQIndex(Math.min(s.index, s.queue.length - 1));
+        // The 404 page saved this queue as the session and sent the listener here to hear it.
+        if (location.hash === "#play") {
+          history.replaceState(null, "", location.pathname + location.search);
+          setRecent(pushRecent(s.queue[s.index] ?? s.queue[0]));
+          return setPlaying(true);
+        }
       }
       // A shared song: #s=<one-track code>. It takes over the player, paused,
       // and leaves the URL so a reload does not take it over again.
