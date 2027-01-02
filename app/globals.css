@@ -68,6 +68,18 @@ body {
   @apply bg-elevated/88 backdrop-blur-[30px] backdrop-saturate-[1.8];
 }
 
+/* Clear glass for controls over artwork: it takes the colour behind it, and a bright
+   rim stands in for the light a thick edge would bend. */
+@utility liquid {
+  @apply bg-white/12 backdrop-blur-[14px] backdrop-saturate-[1.8];
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.55),
+    inset 0 -1px 0.5px rgb(255 255 255 / 0.22),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.22),
+    inset 0 8px 14px -8px rgb(255 255 255 / 0.28),
+    0 10px 28px -6px rgb(0 0 0 / 0.35);
+}
+
 /* The toaster's `offset` prop does reach Sonner — it lands on the container as
    --offset-top: 72px — but the rule that positions a top-anchored toaster
    resolves to a flat 16px, which drops the toast onto the sticky header. Re-assert
@@ -81,6 +93,11 @@ html [data-sonner-toaster][data-y-position="top"] {
 @media (prefers-reduced-transparency: reduce) {
   .glass {
     background: var(--color-canvas);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .liquid {
+    background: var(--color-elevated-2);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -942,6 +959,57 @@ html[data-vt="prev"] {
 /* A near-zero duration would pulse this loop at frame rate. */
 @media (prefers-reduced-motion: reduce) {
   .mood-glow {
+    animation: none;
+  }
+}
+
+/* The 404 page: a mark looking around for the page, in the light of its rings. */
+.nf-ring {
+  animation: nf-ring 3.2s ease-in-out infinite;
+}
+.nf-lamp {
+  animation: nf-lamp 6s ease-in-out infinite;
+}
+.nf-lost {
+  animation: nf-lost 7s ease-in-out infinite;
+}
+.nf-in {
+  animation: nf-in 350ms var(--ease-glide);
+}
+@keyframes nf-in {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+@keyframes nf-lamp {
+  50% {
+    opacity: 0.7;
+  }
+}
+@keyframes nf-lost {
+  15%,
+  35% {
+    rotate: -24deg;
+    translate: -3px 0;
+  }
+  55%,
+  78% {
+    rotate: 28deg;
+    translate: 3px 0;
+  }
+}
+@keyframes nf-ring {
+  50% {
+    scale: 1.07;
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-ring,
+  .nf-lamp,
+  .nf-lost,
+  .nf-in {
     animation: none;
   }
 }

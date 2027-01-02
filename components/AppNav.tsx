@@ -32,7 +32,7 @@ function Place({
   children,
 }: {
   id: Place;
-  current: Place;
+  current?: Place;
   onTab?: (t: Tab) => void;
   className: string;
   children: React.ReactNode;
@@ -67,7 +67,7 @@ export function Masthead({
   clear,
   children,
 }: {
-  current: Place;
+  current?: Place;
   onTab?: (t: Tab) => void;
   /** Over a backdrop: no glass until content scrolls under the bar. */
   clear?: boolean;
@@ -133,7 +133,7 @@ export function TabBar({
   current,
   onTab,
 }: {
-  current: Place;
+  current?: Place;
   onTab?: (t: Tab) => void;
 }) {
   return (
