@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { search, current, fmtTime, fmtTotal, folderOf, shuffled, artistsOf, encodePlaylist, decodePlaylist, encodeBackup, decodeBackup, mostPlayed, topArtists, type Plays, type Track, keepRecent } from './music.ts';
+import { search, current, fmtTime, fmtTotal, folderOf, shuffled, artistsOf, encodePlaylist, decodePlaylist, encodeBackup, decodeBackup, mostPlayed, topArtists, type Plays, type Track, keepRecent, nearest } from './music.ts';
 
 test('fmtTime formats and survives junk', () => {
   assert.equal(fmtTime(0), '0:00');
@@ -234,4 +234,38 @@ test('topArtists shows artists heard only together as one entry, and splits them
     topArtists(plays).map((x) => [x.name, x.n]),
     [['gini', 5], ['Aashir Wajahat', 4], ['Sushant KC', 1]],
   );
+});
+
+const cover = (title: string, artist: string, artwork = '/a.jpg') =>
+  ({ id: title, title, artist, artwork }) as Track;
+const shelf = [
+  cover('Where Do I Go?', 'Tom Frane'),
+  cover('Behos', 'Sushant Kc'),
+  cover('Muskurayera', 'Sushant Kc'),
+  cover('Dhanyabad', 'Sushant Kc & Foeseal'),
+  cover('Robbers', 'The 1975'),
+];
+const heard = (path: string) => nearest(path, shelf).map((h) => h.track.title);
+
+test('a near miss on a title finds the song', () => {
+  assert.equal(heard('/where-do-you-go')[0], 'Where Do I Go?');
+  assert.match(nearest('/where-do-you-go', shelf)[0].note, /^\d+% match$/);
+});
+
+test('the name of an artist offers two of their songs, and no more', () => {
+  const hits = nearest('/sushant-kc', shelf);
+  assert.equal(hits.length, 2);
+  assert.ok(hits.every((h) => h.track.artist.includes('Sushant Kc') && h.note === '100% match'));
+});
+
+test('nothing close is one wild guess, the same every time', () => {
+  const [hit, ...rest] = nearest('/xyz123', shelf);
+  assert.equal(hit.note, 'Wild guess');
+  assert.equal(rest.length, 0);
+  assert.deepEqual(nearest('/xyz123', shelf), [hit]);
+});
+
+test('an empty path or library does not throw', () => {
+  assert.equal(nearest('', shelf)[0].note, 'Wild guess');
+  assert.deepEqual(nearest('/robbers', []), []);
 });

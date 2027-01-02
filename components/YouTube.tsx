@@ -2,6 +2,7 @@
 
 import { CSSProperties, RefObject, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import {
   TbArrowsShuffle,
   TbBrandYoutube,
@@ -24,18 +25,18 @@ import {
 } from "react-icons/tb";
 import { Masthead, TabBar } from "@/components/AppNav";
 import { PlayerBar } from "@/components/Player";
-import { Backdrop, Btn, useArtTone } from "@/components/PlayerKit";
+import { Backdrop, Btn, useArtTone, usePlayingTitle } from "@/components/PlayerKit";
 import { backdropDim } from "@/lib/tone";
 import { loopPath, waveHeights, waveStops } from "@/lib/wave";
 import { ClearButton, RecentStrip, Row, SkeletonRows } from "@/components/Row";
 import { AddToSheet, MonthSection, Mosaic } from "@/components/Playlists";
 import { MixDot, MoodPill, MoodSheet } from "@/components/Moods";
 import LyricsPanel from "@/components/Lyrics";
+import type { ViewProps } from "@/components/MusicShell";
 import { getLyrics } from "@/lib/lyrics";
 import { toast } from "@/lib/toast";
 import {
   Mood,
-  Plays,
   Playlists,
   Track,
   fixMood,
@@ -67,6 +68,7 @@ import {
   searchYouTube,
   videoId,
   videos,
+  type YtSession,
 } from "@/lib/youtube";
 
 type Picks = { tracks: Track[]; from: "youtube" | "mine" | "chart" };
@@ -137,7 +139,22 @@ const loadApi = () =>
     document.head.append(s);
   }));
 
-export default function YouTube() {
+export default function YouTube({
+  here,
+  active,
+  onPlaying,
+  pick,
+  playlists,
+  setPlaylists,
+  recent,
+  setRecent,
+  plays,
+  setPlays,
+}: ViewProps & {
+  /** Songs the library page sent here to play. */
+  pick: YtSession | null;
+}) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
@@ -176,9 +193,6 @@ export default function YouTube() {
   // A mood's station, known by the song it started from: any other station replaces that song.
   const [mix, setMix] = useState<{ mood: Mood; seed: string } | null>(null);
   const mood = mix && queue[0]?.id === mix.seed ? mix.mood : null;
-  const [playlists, setPlaylists] = useState<Playlists>({});
-  const [recent, setRecent] = useState<Track[]>([]);
-  const [plays, setPlays] = useState<Plays>({});
 
   const host = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -416,10 +430,10 @@ export default function YouTube() {
   });
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after hydration.
     setPlaylists(getPlaylists());
     setRecent(getRecent());
     setPlays(getPlays());
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after hydration.
     setResume(getResume());
     try {
       setTheater(!!localStorage.getItem("yt-theater"));
@@ -447,11 +461,7 @@ export default function YouTube() {
             setQueue(s.queue);
             setIndex(s.index);
             const t = s.queue[s.index];
-            const at = resumeAt(t);
-            if (s.play) {
-              setRecent(pushRecent(t));
-              p.loadVideoById(videoId(t), at);
-            } else p.cueVideoById(videoId(t), at);
+            p.cueVideoById(videoId(t), resumeAt(t));
           },
           onStateChange: ({ data }) => {
             setVeiled(true);
@@ -471,7 +481,22 @@ export default function YouTube() {
       created?.destroy();
       player.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!pick) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- plays what the library page sent.
+    setView("next");
+    playList(pick.queue, pick.index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick]);
+
+  useEffect(() => onPlaying("youtube", playing), [playing, onPlaying]);
+  useEffect(() => {
+    if (!active && playing) player.current?.pauseVideo();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
 
   // Up next never runs dry: it keeps a run of songs ahead, and grows for as
   // long as you scroll to its end.
@@ -491,7 +516,7 @@ export default function YouTube() {
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [view, hasQueue]);
+  }, [here, view, hasQueue]);
 
   // "More like" your top song, read once from its Mix.
   const seedPick = picks && picks.from !== "chart" ? picks.tracks[0] : undefined;
@@ -589,7 +614,7 @@ export default function YouTube() {
       if (len) setResume(saveResume(track, at, len));
       if (len && at >= Math.min(30, len / 2)) watched(at, len);
     };
-  }, [playing, track]);
+  }, [playing, track, setPlays]);
 
   useEffect(() => {
     const p = player.current;
@@ -599,12 +624,7 @@ export default function YouTube() {
     else p.unMute();
   }, [volume, muted]);
 
-  useEffect(() => {
-    if (!playing || !track) return;
-    const was = document.title;
-    document.title = `▶ ${track.title} – ${track.artist}`;
-    return () => void (document.title = was);
-  }, [playing, track]);
+  usePlayingTitle(playing ? track : undefined);
 
   const toggle = () =>
     playing ? player.current?.pauseVideo() : player.current?.playVideo();
@@ -651,9 +671,10 @@ export default function YouTube() {
   /** From the player bar, which can be far down the page: land at the top of the view. */
   const switchTo = (v: typeof view) => {
     setView(v);
+    if (!here) return router.push("/youtube");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const toggleUpNext = () => switchTo(view === "next" ? "home" : "next");
+  const toggleUpNext = () => switchTo(here && view === "next" ? "home" : "next");
 
   const toggleTheater = () => {
     setTheater(!theater);
@@ -675,7 +696,7 @@ export default function YouTube() {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName ?? "")) return;
       if (el?.closest("dialog[open]") || e.metaKey || e.ctrlKey || e.altKey)
         return;
-      if (!track) return;
+      if (!track || !active) return;
       const keys: Record<string, () => void> = {
         Space: toggle,
         KeyK: toggle,
@@ -686,7 +707,7 @@ export default function YouTube() {
         KeyR: toggleRepeat,
         KeyQ: toggleUpNext,
       };
-      if (view === "next")
+      if (here && view === "next")
         Object.assign(keys, {
           KeyT: toggleTheater,
           KeyF: fullScreen,
@@ -757,13 +778,19 @@ export default function YouTube() {
     resume[t.id] && t.duration ? resume[t.id] / t.duration : undefined;
 
   return (
-    <div className="isolate flex min-h-dvh flex-col bg-canvas pb-40 text-label sm:pb-28">
-      {view !== "results" && track && (
+    <div
+      className={
+        here
+          ? "isolate flex min-h-dvh flex-col bg-canvas pb-40 text-label sm:pb-28"
+          : "contents"
+      }
+    >
+      {here && view !== "results" && track && (
         <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
           <Backdrop art={art} playing={playing} dim={Math.min(backdropDim(lum) + 0.2, 0.85)} />
         </div>
       )}
-      <Masthead current="youtube" clear={view !== "results" && !!track}>
+      {here && <Masthead current="youtube" clear={view !== "results" && !!track}>
         <form onSubmit={onSearch}>
           <TbSearch
             className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-label-3"
@@ -781,16 +808,20 @@ export default function YouTube() {
             <ClearButton label="Clear search" onClick={() => setQuery("")} />
           )}
         </form>
-      </Masthead>
+      </Masthead>}
 
       <main
-        className={`mx-auto grid w-full max-w-6xl flex-1 content-start gap-x-8 gap-y-5 px-4 py-5 ${
-          view === "home"
-            ? "lg:grid-cols-[minmax(0,1fr)_auto]"
-            : "lg:grid-cols-[minmax(0,1fr)_400px]"
-        }`}
+        className={
+          here
+            ? `mx-auto grid w-full max-w-6xl flex-1 content-start gap-x-8 gap-y-5 px-4 py-5 ${
+                view === "home"
+                  ? "lg:grid-cols-[minmax(0,1fr)_auto]"
+                  : "lg:grid-cols-[minmax(0,1fr)_400px]"
+              }`
+            : "contents"
+        }
       >
-        <div className="col-span-full flex flex-wrap items-center gap-2">
+        {here && <div className="col-span-full flex flex-wrap items-center gap-2">
           {(
             [
               ["home", "For you"],
@@ -834,15 +865,15 @@ export default function YouTube() {
               </Btn>
             </div>
           )}
-        </div>
+        </div>}
 
         <section
           className={`${track ? "" : "hidden"} ${
-            view === "home"
-              ? "pointer-events-none lg:col-start-2 lg:row-start-2 lg:w-100"
-              : view === "results"
-                ? // Out of sight but still on the page: removed or hidden, it stops the music.
-                  "pointer-events-none fixed left-0 top-0 size-px overflow-hidden opacity-0"
+            !here || view === "results"
+              ? // Out of sight but still on the page: removed or hidden, it stops the music.
+                "pointer-events-none fixed left-0 top-0 size-px overflow-hidden opacity-0"
+              : view === "home"
+                ? "pointer-events-none lg:col-start-2 lg:row-start-2 lg:w-100"
                 : theater
                   ? "lg:col-span-2"
                   : "lg:sticky lg:top-20 lg:self-start"
@@ -876,12 +907,12 @@ export default function YouTube() {
               />
             )}
           </div>
-          {view === "next" && track && (
+          {here && view === "next" && track && (
             <div className="relative mt-2 h-8">
               <Pulse key={track.id} seed={track.id} playing={playing} hue={hue} clock={clock} />
             </div>
           )}
-          {view === "next" && !theater && track && (
+          {here && view === "next" && !theater && track && (
             <NowPlaying
               key={track.id}
               track={track}
@@ -904,7 +935,7 @@ export default function YouTube() {
 
         {/* For you lays its blocks straight into the page grid, so its first
             one can share a row with the video. */}
-        <section
+        {here && <section
           className={
             view === "home"
               ? "contents"
@@ -1110,10 +1141,10 @@ export default function YouTube() {
               {radioLoading ? "Finding similar songs…" : ""}
             </div>
           )}
-        </section>
+        </section>}
       </main>
 
-      {track && (() => {
+      {active && track && (() => {
         const playerBarJsx = (extraClass?: string) => (
           <PlayerBar
             track={track}
@@ -1136,7 +1167,7 @@ export default function YouTube() {
             muted={muted}
             setMuted={setMuted}
           >
-            {lyricsExpanded ? (
+            {here && lyricsExpanded ? (
               <Btn
                 onClick={() => collapseOverlayRef.current?.()}
                 active
@@ -1147,7 +1178,7 @@ export default function YouTube() {
             ) : (
               <Btn
                 onClick={toggleUpNext}
-                active={view === "next"}
+                active={here && view === "next"}
                 label="Up next (Q)"
               >
                 <TbPlaylist />
@@ -1174,7 +1205,7 @@ export default function YouTube() {
             )}
           </PlayerBar>
         );
-        return lyricsExpanded
+        return here && lyricsExpanded
           ? createPortal(playerBarJsx("!z-[200]"), document.body)
           : playerBarJsx();
       })()}
@@ -1185,7 +1216,7 @@ export default function YouTube() {
         className="pointer-events-none fixed left-0 top-0 size-px overflow-hidden opacity-0"
       />
 
-      <TabBar current="youtube" />
+      {here && <TabBar current="youtube" />}
 
       {moodFor && (
         <MoodSheet

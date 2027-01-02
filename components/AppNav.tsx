@@ -32,7 +32,7 @@ function Place({
   children,
 }: {
   id: Place;
-  current: Place;
+  current?: Place;
   onTab?: (t: Tab) => void;
   className: string;
   children: React.ReactNode;
@@ -64,13 +64,11 @@ function Place({
 export function Masthead({
   current,
   onTab,
-  libraryCount,
   clear,
   children,
 }: {
-  current: Place;
+  current?: Place;
   onTab?: (t: Tab) => void;
-  libraryCount?: number;
   /** Over a backdrop: no glass until content scrolls under the bar. */
   clear?: boolean;
   children: React.ReactNode;
@@ -122,7 +120,6 @@ export function Masthead({
               }`}
             >
               {label}
-              {id === "library" && libraryCount ? ` (${libraryCount})` : ""}
             </Place>
           ))}
         </nav>
@@ -136,7 +133,7 @@ export function TabBar({
   current,
   onTab,
 }: {
-  current: Place;
+  current?: Place;
   onTab?: (t: Tab) => void;
 }) {
   return (
